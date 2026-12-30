@@ -5,7 +5,7 @@
 /**
  * @file browser-tests.mjs
  * @description CI check: serves repository on localhost, opens tests-runner.html in headless Chromium and fails when
- * any test fails ( `✗` ), any error is logged into console, page throws an error or shows a dialog ( alert ).
+ * any test fails or does not finish, any error is logged into console, page throws an error or shows a dialog ( alert ).
  * Usage: `node .github/scripts/browser-tests.mjs` ( run `npm ci` and `npx playwright install chromium` first )
  * Optional env `CHROMIUM_PATH` points to already installed Chromium binary instead of the Playwright one.
  */
@@ -13,12 +13,13 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { dirname, extname, join, normalize } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const ROOT = join( dirname( fileURLToPath( import.meta.url ) ), '..', '..' )
 const TEST_PAGE = '/tests-runner.html'
-const QUIET_PERIOD_MS = 2000
+const SPEC_NAME = 'styleSwitchSpec' // from the import map in the test page
 const TIMEOUT_MS = 60000
 
 /** @type {Record<string, string>} */
@@ -50,9 +51,6 @@ const serveFile = async ( request, response ) =>
 	}
 }
 
-/** @type {(ms: number) => Promise<void>} */
-const wait = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) )
-
 const server = createServer( serveFile )
 await new Promise( ( resolve ) => server.listen( 0, '127.0.0.1', () => resolve( undefined ) ) )
 const address = /** @type {import('node:net').AddressInfo} */ ( server.address() )
@@ -63,17 +61,11 @@ const page = await browser.newPage()
 /** @type {Array<string>} */
 const problems = []
 let passedCount = 0
-let lastActivity = Date.now()
 
 page.on( 'console', ( message ) =>
 {
-	lastActivity = Date.now()
-	const text = message.text()
-	if ( text.startsWith( '✓' ) ) {
-		passedCount++
-	}
-	if ( message.type() === 'error' || text.startsWith( '✗' ) ) {
-		problems.push( `console.${ message.type() }: ${ text }` )
+	if ( message.type() === 'error' ) {
+		problems.push( `console.error: ${ message.text() }` )
 	}
 } )
 page.on( 'pageerror', ( error ) => problems.push( `page error: ${ error.message }` ) )
@@ -86,10 +78,18 @@ page.on( 'dialog', async ( dialog ) =>
 
 try {
 	await page.goto( `http://127.0.0.1:${ address.port }${ TEST_PAGE }`, { waitUntil: 'load' } )
-	const startedAt = Date.now()
-	while ( Date.now() - lastActivity < QUIET_PERIOD_MS && Date.now() - startedAt < TIMEOUT_MS ) {
-		await wait( 200 )
+
+	// the page has already imported the same module, so tests don't run again, this only waits for their end
+	const isFinished = await Promise.race( [
+		page.evaluate( async ( specName ) => Boolean( await import( specName ) ), SPEC_NAME ),
+		wait( TIMEOUT_MS, false, { ref: false } ),
+	] )
+	passedCount = await page.evaluate( () => window.ictestResults?.passed ?? 0 )
+	if ( !isFinished ) {
+		problems.push( `tests did not finish in ${ TIMEOUT_MS / 1000 } seconds` )
 	}
+} catch ( error ) {
+	problems.push( `tests were interrupted: ${ error instanceof Error ? error.message : String( error ) }` )
 } finally {
 	await browser.close()
 	server.close()

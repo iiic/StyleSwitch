@@ -36,6 +36,7 @@
 		"check:integrity": "node .github/scripts/check-integrity.mjs"
 	},
 	"devDependencies": {
+		"@iiic/ictest": "1.0.0",
 		"console-filter-js": "1.0.0",
 		"css.escape": "^1.5.1",
 		"jsdom": "^30.0.1",

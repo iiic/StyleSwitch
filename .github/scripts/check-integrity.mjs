@@ -6,13 +6,15 @@
  * @file check-integrity.mjs
  * @description CI check: every `sha256-…` / `sha384-…` / `sha512-…` hash written in HTML and Markdown files must match
  * the current content of the file referenced on the same line ( importmap `integrity` or `integrity=""` attribute ).
+ * Address of a module in importmap `integrity` must be exactly the same as in `imports` ( including `?v=1.0.0` ),
+ * otherwise the browser loads the module without checking its hash.
  * Also checks that version in package.json matches `@version` in style-switch.mjs and version line in README.md.
  * Usage: `node .github/scripts/check-integrity.mjs` ( run `npm ci` first, some hashes point into node_modules )
  */
 
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, normalize, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join( dirname( fileURLToPath( import.meta.url ) ), '..', '..' )
@@ -20,6 +22,8 @@ const CHECKED_EXTENSIONS = [ '.html', '.md' ]
 const HASH_ALGORITHMS = [ 'sha256', 'sha384', 'sha512' ]
 const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/='
 const PATH_END_CHARS = [ '?', '#', '"', '\'', '&', ' ', '`', '<', ')' ]
+
+/** @typedef {{ imports?: Record<string, string>, integrity?: Record<string, string> }} Importmap */
 
 /** @type {(fileName: string) => boolean} */
 const isCheckedFile = ( fileName ) => CHECKED_EXTENSIONS.some( ( extension ) => fileName.endsWith( extension ) )
@@ -87,10 +91,59 @@ const checkLine = ( line, lineNumber, sourceFile ) =>
 	return problems
 }
 
-/** @type {(sourceFile: string) => Array<string>} */
-const checkFile = ( sourceFile ) => readFileSync( sourceFile, 'utf8' )
+/** @type {(text: string) => Array<Importmap>} all importmaps written in the text */
+const findImportmaps = ( text ) => text
+	.split( 'type="importmap"' )
+	.slice( 1 )
+	.map( ( part ) => JSON.parse( part.slice( part.indexOf( '>' ) + 1, part.indexOf( '</script>' ) ) ) )
+
+/** @type {(address: string) => string} path without `./` and without parameters like `?v=1.0.0` */
+const getFilePath = ( address ) => normalize( address.split( '?' )[ 0 ] )
+
+/**
+ * @description finds modules which have a hash, but for a different address than the one in `imports`
+ * @type {(importmap: Importmap) => Array<{ imported: string, hashed: string }>}
+ */
+const findDifferentAddresses = ( { imports = {}, integrity = {} } ) =>
+{
+	const hashedAddresses = Object.keys( integrity ).filter( ( address ) => integrity[ address ] )
+	return Object.values( imports )
+		.filter( ( imported ) => !Object.hasOwn( integrity, imported ) )
+		.flatMap( ( imported ) => hashedAddresses
+			.filter( ( hashed ) => getFilePath( hashed ) === getFilePath( imported ) )
+			.map( ( hashed ) => ( { imported, hashed } ) )
+		)
+}
+
+/** @type {(text: string, address: string) => number} number of the line with this address in `integrity` */
+const findHashLineNumber = ( text, address ) => text
+	.slice( 0, text.indexOf( JSON.stringify( address ), text.indexOf( '"integrity"' ) ) )
 	.split( '\n' )
-	.flatMap( ( line, index ) => checkLine( line, index + 1, sourceFile ) )
+	.length
+
+/** @type {(text: string, sourceFile: string) => Array<string>} */
+const checkImportmaps = ( text, sourceFile ) =>
+{
+	const fileName = relative( ROOT, sourceFile )
+	try {
+		return findImportmaps( text ).flatMap( findDifferentAddresses ).map( ( { imported, hashed } ) =>
+			`${ fileName }:${ findHashLineNumber( text, hashed ) } address ${ hashed } in "integrity" is not the same as ${ imported } `
+			+ 'in "imports", browser would load that file without checking its hash'
+		)
+	} catch ( error ) {
+		return [ `${ fileName } importmap is not valid, ${ error }` ]
+	}
+}
+
+/** @type {(sourceFile: string) => Array<string>} */
+const checkFile = ( sourceFile ) =>
+{
+	const text = readFileSync( sourceFile, 'utf8' )
+	return [
+		...text.split( '\n' ).flatMap( ( line, index ) => checkLine( line, index + 1, sourceFile ) ),
+		...checkImportmaps( text, sourceFile ),
+	]
+}
 
 /** @type {(text: string, marker: string) => string} */
 const readValueAfter = ( text, marker ) =>

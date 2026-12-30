@@ -365,7 +365,7 @@ Also included are:
 - folder `readme-screenshots`, screenshots, mostly from the browser console.
 - folder `example-css`, CSS styles used by `example-usage.html`. Based on [MVP.css](https://andybrewer.github.io/mvp/)
 - `style-switch.spec.mjs`, Unit tests for main script. It is not needed for the script's functionality itself. If you delete this file, nothing will happen, everything will work. For programmers or AI agents, however, unit tests will help to find out if their changes broke something.
-- `modules/ictest.mjs`, Tests runtime. Used **only** for the above mentioned unit test file. Not needed for the script itself.
+- npm package [`@iiic/ictest`](https://www.npmjs.com/package/@iiic/ictest), Tests runtime ( development dependency ). Used **only** for the above mentioned unit test file. Not needed for the script itself.
 - `tests-runner.html` HTML file used for run tests in Browser. It is also not needed for the script itself.
 - folder `.github`, automatic checks for GitHub Actions ( workflow in `.github/workflows/checks.yml`, scripts in `.github/scripts` ). Not needed for the script itself.
 - folder `.githooks`, optional local git hook which runs fast checks before every commit. Not needed for the script itself.

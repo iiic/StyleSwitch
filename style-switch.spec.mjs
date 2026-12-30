@@ -70,11 +70,7 @@ if ( typeof process !== 'undefined' && process.versions?.node ) { // If this is 
 const { StyleSwitch, result } = /** @type {typeof import('./style-switch.mjs')} */ ( await import( './style-switch.mjs?v=1.4&styleSwitchSettings=' + JSON.stringify( {
 	autoRun: false,
 } ) ) );
-const { applySettings, clearSettings, group, groupClosed, it, assert, beforeEach, afterEach, not, toBeNullOr, equal, toBeDefined, toBeInstanceOf } = /** @type {typeof import('./modules/ictest.mjs')} */ ( await import( './modules/ictest.mjs?v=1.0&settings=' + JSON.stringify( {
-	nastaveni: {
-		a: true,
-	},
-} ) ) );
+const { applySettings, clearSettings, group, groupClosed, it, assert, beforeEach, afterEach, not, toBeNullOr, equal, toBeDefined, toBeInstanceOf } = await import( '@iiic/ictest' );
 
 await group( 'Static tests', async () =>
 {

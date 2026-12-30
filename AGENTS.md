@@ -4,7 +4,7 @@
 Make native `console.log()` (and other console methods) proxied and filtered by text string.
 
 ## Architecture & Key Paths
-- `modules/ictest.mjs`, Tests runtime. Used **only** for the above mentioned unit test file. Not needed for the script itself.
+- npm package `@iiic/ictest`, Tests runtime ( development dependency ). Used **only** for the above mentioned unit test file. Not needed for the script itself.
 - `tests-runner.html` HTML file used for run tests in Browser. It is also not needed for the script itself.
 - `.github/workflows/checks.yml` GitHub Actions: unit tests ( Node 22, 24 ), browser tests ( Chromium ), syntax check, integrity hashes and versions check.
 - `.github/scripts/` scripts used by the workflow, run them locally with `npm run test:browser` and `npm run check:integrity`.
